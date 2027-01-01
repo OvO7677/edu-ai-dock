@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "login-page",
+  "capability": "timetable",
+  "stage": "check",
+  "input": {
+    "httpStatus": 200,
+    "finalUrl": "https://jwxt.hbut.edu.cn/admin/login",
+    "body": "<!DOCTYPE html><html><head><title>登录</title></head><body><form id=\"loginform\" method=\"post\" action=\"/admin/login\"><input type=\"text\" id=\"username\" name=\"username\"><input type=\"password\" id=\"passWord\" name=\"password\"><input type=\"hidden\" name=\"password\" id=\"pwdCipher\"><input type=\"hidden\" name=\"vcode\" id=\"vcode\"></form><script>var publicKey = \"MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQD-example-key\";</script></body></html>"
+  },
+  "expect": false
+}

@@ -2,21 +2,28 @@
   "protocol_version": 2,
   "id": "hbut",
   "name": "湖北工业大学",
-  "description": "湖北工业大学综合教务管理系统（统一身份认证）：在「前往获取」中登录并导入 Cookie，自动读取当前学期并同步课表，查询成绩与考试安排。",
-  "version": "1.0.0",
+  "description": "湖北工业大学综合教务管理系统（超星智慧教务）：填写学习通账号与密码自动登录，自动读取当前学期并按校历同步课表，查询成绩与考试安排。",
+  "version": "1.1.0",
   "maintainer": "GaB",
   "category": "school",
   "fields": [
     {
-      "key": "cookie",
-      "label": "教务 Cookie（在「前往获取」中登录统一身份认证后导入）",
+      "key": "username",
+      "label": "学习通账号（学号）",
+      "kind": "text",
+      "required": true,
+      "group": "账号配置"
+    },
+    {
+      "key": "password",
+      "label": "学习通密码",
       "kind": "secret",
       "required": true,
       "group": "账号配置"
     },
     {
       "key": "baseUrl",
-      "label": "教务系统地址（保持默认，点「前往获取」完成统一身份认证）",
+      "label": "教务系统地址（保持默认）",
       "kind": "url",
       "required": true,
       "default": "https://jwxt.hbut.edu.cn",
@@ -29,20 +36,92 @@
     "cleanTeacher": "fn(s) { let t = stripTags(trim(str(s))); let parts = split(t, ','); let cleaned = map(parts, fn(p) { trim(regexReplace(p, '[()]', '')) }); join(filter(cleaned, fn(p) { len(p) > 0 }), '、') }",
     "timeSlotList": "['08:20-09:05','09:10-09:55','10:15-11:00','11:05-11:50','14:00-14:45','14:50-15:35','15:55-16:40','16:45-17:30','18:30-19:15','19:20-20:05','20:10-20:55']"
   },
+  "login": {
+    "attempts": 1,
+    "success": "!contains(str(body), 'id=\"loginform\"') && !contains(str(finalUrl), '/admin/login') && len(trim(str(body))) > 0",
+    "message": "contains(str(body), '密码错误') ? '密码错误：请确认填写的是学习通密码' : (contains(str(body), '验证码') ? '需要图形验证码' : (contains(str(body), '锁定') || contains(str(body), '冻结') ? '账号已被锁定或冻结' : ''))",
+    "stop": "contains(str(body), '密码错误') || contains(str(body), '用户不存在') || contains(str(body), '账号不存在') || contains(str(body), '验证码') || contains(str(body), '锁定') || contains(str(body), '冻结')",
+    "error": "登录失败：请检查学习通账号与密码是否正确；若提示需要验证码，说明该入口已启用图形验证码风控",
+    "sessionTtlMinutes": 15,
+    "sessionExpired": "contains(str(body), 'id=\"loginform\"') || (contains(str(body), 'passWord') && contains(str(body), 'publicKey'))",
+    "steps": [
+      {
+        "request": {
+          "method": "GET",
+          "url": "base + '/admin/login'",
+          "raw": true,
+          "acceptHttpError": true,
+          "headers": {
+            "Accept": "'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'"
+          }
+        },
+        "check": "contains(body, 'id=\"loginform\"') && contains(body, 'publicKey')",
+        "message": "contains(str(finalUrl), 'authserver') ? '该入口已跳转统一身份认证' : ''",
+        "error": "教务登录页加载失败，请检查网络后重试",
+        "outputs": [
+          [
+            "pubKey",
+            "let k = regexFirst(body, 'var\\\\s+publicKey\\\\s*=\\\\s*\"([^\"]+)\"', 1); len(trim(k)) > 40 ? trim(k) : 'MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDcwU0RBrR31L3eHKVGogsJKdr36D3rrjUNaZ77yxxO9HSIojA4jyJylCVALkcu4cK+bbGLpedilJSlcyohso+IBI+A/eAfjS/GhIT/OWEsg8/+YLt+asM8+pdISE/T14tTqg/WDe8nqX48dazB0Izu1ytaPPFRWuYqtUTRpZ7IsQIDAQAB'"
+          ]
+        ]
+      },
+      {
+        "request": {
+          "method": "POST",
+          "url": "base + '/admin/login'",
+          "contentType": "application/x-www-form-urlencoded",
+          "raw": true,
+          "acceptHttpError": true,
+          "headers": {
+            "Accept": "'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'",
+            "Origin": "base",
+            "Referer": "base + '/admin/login'"
+          },
+          "vars": [
+            [
+              "pwdCipher",
+              "rsaEncrypt(password, pubKey)"
+            ]
+          ],
+          "body": [
+            [
+              "username",
+              "username"
+            ],
+            [
+              "password",
+              "pwdCipher"
+            ],
+            [
+              "vcode",
+              "''"
+            ],
+            [
+              "jcaptchaCode",
+              "''"
+            ],
+            [
+              "rememberMe",
+              "''"
+            ]
+          ]
+        }
+      }
+    ]
+  },
   "prepare": [
     {
       "request": {
         "method": "GET",
         "url": "base + '/admin/xsd/xsdcjcx/getCurrentXnxq'",
         "headers": {
-          "Accept": "'application/json, text/plain, */*'",
-          "Cookie": "trim(cookie)"
+          "Accept": "'application/json, text/plain, */*'"
         },
         "acceptHttpError": true
       },
       "check": "httpStatus == 200 && len(str(pick(body, ['data']))) > 0 && len(trim(str(body['data']))) > 0",
-      "message": "len(trim(str(pick(body, ['msg'])))) > 0 ? str(pick(body, ['msg'])) : '读取当前学期失败：请在「前往获取」中重新登录统一身份认证并导入教务 Cookie'",
-      "error": "读取当前学期失败：请在「前往获取」中重新登录统一身份认证并导入教务 Cookie",
+      "message": "len(trim(str(pick(body, ['msg'])))) > 0 ? str(pick(body, ['msg'])) : '读取当前学期失败：学习通账号或密码可能已变更，请在设置里更新后重试'",
+      "error": "读取当前学期失败：学习通账号或密码可能已变更，请在设置里更新后重试",
       "outputs": [
         [
           "term",
@@ -55,8 +134,7 @@
         "method": "GET",
         "url": "base + '/admin/api/getZclistByXnxq?xnxq=' + urlEncode(term) + '&role=&userId=&xqid=1'",
         "headers": {
-          "Accept": "'application/json, text/plain, */*'",
-          "Cookie": "trim(cookie)"
+          "Accept": "'application/json, text/plain, */*'"
         },
         "acceptHttpError": true
       },
@@ -77,9 +155,7 @@
       "request": {
         "method": "GET",
         "url": "base + '/admin/xsd/pkgl/xskb/queryKbForXsd?xnxq=' + urlEncode(term)",
-        "headers": {
-          "Cookie": "trim(cookie)"
-        },
+        "headers": {},
         "raw": true,
         "acceptHttpError": true
       },
@@ -104,7 +180,6 @@
         "url": "base + '/admin/xsd/pkgl/xskb/sdpkkbList?xnxq=' + urlEncode(term) + '&xhid=' + urlEncode(xhid) + '&xqdm=1&zdzc=&zxzc=&xskbxslx=0'",
         "headers": {
           "Accept": "'application/json, text/plain, */*'",
-          "Cookie": "trim(cookie)",
           "Referer": "base + '/admin/xsd/pkgl/xskb/queryKbForXsd?xnxq=' + urlEncode(term)"
         },
         "acceptHttpError": true
@@ -113,8 +188,8 @@
       "probe": false,
       "mergeAdjacent": true,
       "check": "httpStatus == 200 && len(str(pick(body, ['data']))) > 0",
-      "message": "len(trim(str(pick(body, ['msg'])))) > 0 ? str(pick(body, ['msg'])) : '课表读取失败：Cookie 可能已失效，请重新登录后导入'",
-      "error": "课表读取失败：Cookie 可能已失效，请重新登录后导入",
+      "message": "len(trim(str(pick(body, ['msg'])))) > 0 ? str(pick(body, ['msg'])) : '学期课表读取失败：登录状态可能已失效，请重新同步'",
+      "error": "学期课表读取失败：登录状态可能已失效，请重新同步",
       "term": "term",
       "startDate": "trim(str(startDate))",
       "totalWeeks": "int(totalWeeks)",
@@ -143,14 +218,13 @@
         "url": "base + '/admin/xsd/xsdcjcx/xsdQueryXscjList?fxbz=0&gridtype=jqgrid'",
         "headers": {
           "Accept": "'application/json, text/plain, */*'",
-          "Cookie": "trim(cookie)",
           "Referer": "base + '/admin/xsd/xsdcjcx/qbcjcx'"
         },
         "acceptHttpError": true
       },
       "check": "httpStatus == 200 && len(str(pick(body, ['results']))) > 0",
-      "message": "len(trim(str(pick(body, ['msg'])))) > 0 ? str(pick(body, ['msg'])) : '成绩查询失败：Cookie 可能已失效，请重新登录后导入'",
-      "error": "成绩查询失败：Cookie 可能已失效，请重新登录后导入",
+      "message": "len(trim(str(pick(body, ['msg'])))) > 0 ? str(pick(body, ['msg'])) : '成绩查询读取失败：登录状态可能已失效，请重新同步'",
+      "error": "成绩查询读取失败：登录状态可能已失效，请重新同步",
       "rows": "body['results']",
       "rowTitle": "cleanName(pick(row, ['kcmc']))",
       "pagination": {
@@ -199,14 +273,13 @@
         "url": "base + '/admin/xsd/kwglXsdKscx/ajaxXsksList?gridtype=jqgrid'",
         "headers": {
           "Accept": "'application/json, text/plain, */*'",
-          "Cookie": "trim(cookie)",
           "Referer": "base + '/admin/xsd/kwglXsdKscx'"
         },
         "acceptHttpError": true
       },
       "check": "httpStatus == 200 && len(str(pick(body, ['results']))) > 0",
-      "message": "len(trim(str(pick(body, ['msg'])))) > 0 ? str(pick(body, ['msg'])) : '考试查询失败：Cookie 可能已失效，请重新登录后导入'",
-      "error": "考试查询失败：Cookie 可能已失效，请重新登录后导入",
+      "message": "len(trim(str(pick(body, ['msg'])))) > 0 ? str(pick(body, ['msg'])) : '考试安排读取失败：登录状态可能已失效，请重新同步'",
+      "error": "考试安排读取失败：登录状态可能已失效，请重新同步",
       "rows": "body['results']",
       "rowTitle": "trim(str(pick(row, ['kcmc'])))",
       "columns": [

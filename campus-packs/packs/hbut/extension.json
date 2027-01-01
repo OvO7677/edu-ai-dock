@@ -1,7 +1,7 @@
 {
   "protocol_version": 2,
   "id": "hbut",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "authProfiles": {
     "academic": {
       "mode": "standard",
@@ -115,7 +115,6 @@
         "method": "POST",
         "url": "base + '/admin/xsd/pkgl/kjscx/getKxjscx?gridtype=jqgrid'",
         "headers": {
-          "Cookie": "trim(cookie)",
           "Accept": "'application/json, text/plain, */*'",
           "X-Requested-With": "'XMLHttpRequest'",
           "Referer": "base + '/admin/indexMain/M1408'"
